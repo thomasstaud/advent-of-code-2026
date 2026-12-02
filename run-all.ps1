@@ -1,11 +1,8 @@
 # first run: print results for each day
-"`n`t[Day 1]"
-""
+"`n`t[Day 1]`n"
 php "day-01.php"
-"`n`t[Day 2]"
-""
+"`n`t[Day 2]`n"
 lua "day-02.lua"
-""
 
 # second run: just measure total runtime
 Measure-Command {
