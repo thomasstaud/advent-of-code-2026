@@ -1,15 +1,15 @@
-file = io.open("input/02/input.txt", "r")
-waypoints = {[0] = "r", "o", "y", "g", "b", "v"}
+file = io.open("input/day-02/input.txt", "r")
+waypoints = { [0] = "r", "o", "y", "g", "b", "v" }
 
 state = 0
 distance = 0
 index = {}
-for k,v in pairs(waypoints) do
+for k, v in pairs(waypoints) do
     index[v] = k
 end
 
 counts = {}
-for i = 0,5 do
+for i = 0, 5 do
     counts[i] = 0
 end
 
@@ -29,7 +29,7 @@ end
 
 max_distance = 0
 state = 0
-for waypoint = 6,1,-1 do
+for waypoint = 6, 1, -1 do
     c = counts[waypoint % 6]
     if c > 0 then
         -- before we're looping over a new waypoint, we have to move there

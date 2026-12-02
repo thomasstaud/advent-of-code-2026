@@ -44,4 +44,5 @@ echo "--- Part One ---\n";
 echo $max[0][0] * $max[1][0] * $max[2][0];
 echo "\n\n--- Part Two ---\n";
 echo $min[0][0] * $min[1][0] * $min[2][0];
+echo "\n";
 ?>
