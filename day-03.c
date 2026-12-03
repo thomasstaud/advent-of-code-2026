@@ -53,19 +53,18 @@ int orthogonal_squares(int* grid, int side, int row, int col) {
 int rotated_squares(int* grid, int side, int row, int col) {
     if (!grid[row * side + col]) return 0;
 
-    int min_coord = row < col ? row : col;
     int result = 0;
 
     // 'i' is the manhattan side length of the square we're checking
     //      unlike before, we need to check if the corners are in bounds
-    //  TODO: why row??
-    for (int i = 1; i < side - row; i++) {
+    // (i+row) < side is a sensible max since it must be in bounds
+    for (int i = 1; i + row < side; i++) {
         // 'x' is the horizontal component of the rotated square side
         //      the vertical component is 'i - x'
         for (int x = 1; x < i; x++) {
             int y = i - x;
             // check if the tentative square is in bounds
-            //  NOTE: row + x + y is somehow always in bounds
+            //  NOTE: row + x + y is always in bounds due to the loop condition
             if (col + x >= side || col - y < 0) continue;
 
             // now, check the three other corners
@@ -76,13 +75,11 @@ int rotated_squares(int* grid, int side, int row, int col) {
         }
     }
 
-    printf("(%d, %d): %d\n", row, col, result);
-
     return result;
 }
 
 int main() {
-    FILE* f = fopen("input/day-03/example-4.txt", "r");
+    FILE* f = fopen("input/day-03/input.txt", "r");
 
     int side;
     int* grid = parse_grid(f, &side);
@@ -101,6 +98,6 @@ int main() {
     fclose(f);
 
     printf("--- Part One ---\n%d\n", orthogonal);
-    printf("--- Part Two ---\n%d more\n", rotated);
+    printf("--- Part Two ---\n%d\n", orthogonal + rotated);
     return 0;
 }
