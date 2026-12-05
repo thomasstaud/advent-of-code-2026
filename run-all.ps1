@@ -10,6 +10,8 @@ lua "day-02.lua"
 .\day-03.exe
 "`n`t[Day 4]`n"
 uiua "day-04.ua"
+"`n`t[Day 5]`n"
+raku "day-05.raku"
 
 # second run: just measure total runtime
 Measure-Command {
@@ -17,4 +19,5 @@ Measure-Command {
     lua "day-02.lua"
     .\day-03.exe
     uiua "day-04.ua"
+    raku "day-05.raku"
 }
