@@ -1,12 +1,6 @@
-import java.awt.image.BufferedImage;
-import java.awt.image.WritableRaster;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.HashMap;
-
-import javax.imageio.ImageIO;
 
 class Main {
     HashMap<String, Location> locations = new HashMap<>();
@@ -91,39 +85,15 @@ class Main {
         Files.lines(Path.of("input/day-07/input.txt"))
                 .forEach((line) -> {
                     Location l = parseLocation(line);
-
-                    if ("X".equals(l.label))
-                        System.out.println("hans");
-
                     locations.put(l.label, l);
                 });
 
         int[] coords = locations.get("SHOVEL").getCoords();
         System.out.printf("--- Part One ---\n%d,%d\n", coords[0], coords[1]);
 
-        /*
-         * This ain't it
-         * 
-         * coords = locations.get("X").getCoords();
-         * System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
-         */
-
-        BufferedImage image = new BufferedImage(10000, 10000, BufferedImage.TYPE_INT_RGB);
-        WritableRaster raster = image.getRaster();
-        int[] square = new int[300];
-        Arrays.fill(square, 0xFF);
-        locations.values().forEach((Location l) -> {
-            try {
-                int[] c = l.getCoords();
-                if ("NPSJ".equals(l.label))
-                    raster.setPixels(c[0] / 3, c[1] / 3, 5, 5, square);
-            } catch (NullPointerException _) {
-                System.out.println("can't find " + l.label);
-            }
-        });
-        ImageIO.write(image, "png", new File("out.png"));
-
-        coords = locations.get("NPSJ").getCoords();
+        // problem: we have some important intermediate locations that we can't locate
+        // H, for example
+        coords = locations.get("X").getCoords();
         System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
     }
 }
