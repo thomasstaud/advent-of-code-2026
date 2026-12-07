@@ -9,6 +9,9 @@ import java.util.Set;
 class Main {
     HashMap<String, List<Location>> locations = new HashMap<>();
     HashMap<String, Set<String>> aliases = new HashMap<>();
+    HashMap<String, int[]> concretes = new HashMap<>();
+
+    boolean silent = true;
 
     abstract class Location {
         String label;
@@ -126,29 +129,36 @@ class Main {
         int[] coords = findCoords("SHOVEL");
         System.out.printf("--- Part One ---\n%d,%d\n", coords[0], coords[1]);
 
-        // findAliases();
-        // System.out.println(aliases.size());
-        // System.out.println(aliases.get("KC"));
-        // findDeltaDupes();
-        // System.out.println(aliases.size());
-        // System.out.println(aliases.get("KC"));
-        // findBetweenDupes();
-        // System.out.println(aliases.size());
-        // System.out.println(aliases.get("KC"));
-
         invertDeltas();
         deriveProjections();
+        deriveParallelDeltas();
         findAllAliases();
-        System.out.println(aliases.size());
-        invertDeltas();
-        deriveProjections();
-        findAllAliases();
-        System.out.println(aliases.size());
 
-        // problem: we have some important intermediate locations that we can't locate
-        // H, for example
+        // i don't understand why we are doing this multiple times
+        // i think this means there's a mistake somewhere else
+        findConcretes();
+        findConcretes();
+        findConcretes();
+        findConcretes();
+        findConcretes();
+        findConcretes();
+
+        silent = false;
         coords = findCoords("X");
-        // System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
+        System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
+    }
+
+    void findConcretes() {
+        for (String label : locations.keySet()) {
+            int[] coords = findCoords(label);
+            if (coords != null) {
+                concretes.put(label, coords);
+                for (var alias : aliases.getOrDefault(label, Set.of())) {
+                    concretes.put(alias, coords);
+                }
+            }
+
+        }
     }
 
     // this is obviously valid
@@ -160,6 +170,39 @@ class Main {
             if (l instanceof DeltaLocation d) {
                 locations.putIfAbsent(d.referenceLabel, new ArrayList<>());
                 locations.get(d.referenceLabel).add(new DeltaLocation(d.referenceLabel, -d.deltaX, -d.deltaY, d.label));
+            }
+        });
+    }
+
+    // if this doesn't solve it, i think i'll give up
+    // fairly obvious thing to do, though
+    // -> do this AFTER inverting deltas!!!
+    void deriveParallelDeltas() {
+        List<Location> ls = new ArrayList<>();
+        locations.values().forEach((l) -> ls.addAll(l));
+        ls.stream().forEach((l) -> {
+            // create the inverted delta
+            if (l instanceof BetweenLocation b) {
+                // check if there are parallel deltas for the two labels
+                for (Location l1 : aliasedLocations(b.label1)) {
+                    for (Location l2 : aliasedLocations(b.label2)) {
+                        // are they parallel delta locations?
+                        if (l1 instanceof DeltaLocation d1 && l2 instanceof DeltaLocation d2) {
+                            if (d1.deltaX == d2.deltaX && d1.deltaY == d2.deltaY) {
+                                // time for another loop
+                                for (var l3 : aliasedLocations(d1.referenceLabel)) {
+                                    if (l3 instanceof ProjectionLocation p) {
+                                        if (p.source.equals(d2.referenceLabel)) {
+                                            // any more nesting would awaken the balrog
+                                            locations.get(p.center)
+                                                    .add(new DeltaLocation(l.label, d1.deltaX, d1.deltaY, p.center));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         });
     }
@@ -177,6 +220,19 @@ class Main {
                 locations.get(d.label2).add(new ProjectionLocation(d.label2, d.label1, d.label));
             }
         });
+    }
+
+    // if we missed any aliases, checking 'concretes' would be a good way to check
+    void findWeirdAliases() {
+        for (var e1 : concretes.entrySet()) {
+            for (var e2 : concretes.entrySet()) {
+                if (e1 == e2)
+                    continue;
+
+                if (e1.getValue()[0] == e2.getValue()[0] && e1.getValue()[1] == e2.getValue()[1])
+                    addAliases(e1.getKey(), e2.getKey());
+            }
+        }
     }
 
     // the ultimate prune method:
@@ -204,14 +260,22 @@ class Main {
 
                         // check 3: between dupe
                         if (l1 instanceof BetweenLocation b1 && l2 instanceof BetweenLocation b2) {
-                            if (b1.label1.equals(b2.label1)) {
-                                addAliases(b1.label2, b2.label2);
-                            } else if (b1.label1.equals(b2.label2)) {
-                                addAliases(b1.label2, b2.label1);
-                            } else if (b1.label2.equals(b2.label1)) {
-                                addAliases(b1.label1, b2.label2);
-                            } else if (b1.label2.equals(b2.label2)) {
-                                addAliases(b1.label1, b2.label1);
+                            if (b1.label.equals(b2.label)) {
+                                if (b1.label1.equals(b2.label1)) {
+                                    addAliases(b1.label2, b2.label2);
+                                } else if (b1.label1.equals(b2.label2)) {
+                                    addAliases(b1.label2, b2.label1);
+                                } else if (b1.label2.equals(b2.label1)) {
+                                    addAliases(b1.label1, b2.label2);
+                                } else if (b1.label2.equals(b2.label2)) {
+                                    addAliases(b1.label1, b2.label1);
+                                }
+                            } else {
+                                if (b1.label1.equals(b2.label1) && b1.label2.equals(b2.label2)) {
+                                    addAliases(b1.label, b2.label);
+                                } else if (b1.label1.equals(b2.label2) && b1.label2.equals(b2.label1)) {
+                                    addAliases(b1.label, b2.label);
+                                }
                             }
                         }
                     }
@@ -226,6 +290,9 @@ class Main {
 
     // i think the path is not necessary here
     int[] findCoords(String label, List<String> path, boolean aliased) {
+        if (concretes.containsKey(label))
+            return concretes.get(label);
+
         if (path.contains(label))
             return null;
         path.add(label);
@@ -238,17 +305,16 @@ class Main {
             }
         }
 
-        if (!aliased) {
-            for (var alias : aliases.getOrDefault(label, Set.of())) {
-                if (label.equals(alias))
-                    continue;
-                int[] coords = findCoords(alias, path, true);
-                if (coords != null)
-                    return coords;
-            }
+        for (var alias : aliases.getOrDefault(label, Set.of())) {
+            if (label.equals(alias))
+                continue;
+            int[] coords = findCoords(alias, path, true);
+            if (coords != null)
+                return coords;
         }
 
-        System.out.println("Couldn't find coordinates for " + label);
+        if (!silent)
+            System.out.println("Couldn't find coordinates for " + label);
         return null;
     }
 
@@ -289,5 +355,15 @@ class Main {
             aliases.get(l).add(l1);
             aliases.get(l).addAll(existing1);
         });
+    }
+
+    // also includes non-aliased locations >:) AND duplicates!!
+    List<Location> aliasedLocations(String label) {
+        List<Location> result = new ArrayList<>();
+        result.addAll(locations.getOrDefault(label, List.of()));
+        for (var alias : aliases.getOrDefault(label, Set.of())) {
+            result.addAll(locations.getOrDefault(alias, List.of()));
+        }
+        return result;
     }
 }
