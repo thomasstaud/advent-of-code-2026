@@ -17,7 +17,7 @@ class Main {
             this.label = label;
         }
 
-        abstract int[] getCoords();
+        abstract int[] getCoords(List<String> path);
     }
 
     class ConcreteLocation extends Location {
@@ -29,7 +29,7 @@ class Main {
             this.y = y;
         }
 
-        int[] getCoords() {
+        int[] getCoords(List<String> path) {
             return new int[] { x, y };
         }
 
@@ -53,8 +53,8 @@ class Main {
             this.referenceLabel = referenceLabel;
         }
 
-        int[] getCoords() {
-            int[] referenceCoords = findCoords(referenceLabel);
+        int[] getCoords(List<String> path) {
+            int[] referenceCoords = findCoords(referenceLabel, path, false);
             return new int[] { referenceCoords[0] + deltaX, referenceCoords[1] + deltaY };
         }
 
@@ -76,9 +76,9 @@ class Main {
             this.label2 = label2;
         }
 
-        int[] getCoords() {
-            int[] coords1 = findCoords(label1);
-            int[] coords2 = findCoords(label2);
+        int[] getCoords(List<String> path) {
+            int[] coords1 = findCoords(label1, path, false);
+            int[] coords2 = findCoords(label2, path, false);
             return new int[] { (coords1[0] + coords2[0]) / 2, (coords1[1] + coords2[1]) / 2 };
         }
 
@@ -91,6 +91,94 @@ class Main {
         }
     }
 
+    void main(String[] args) throws Exception {
+        Files.lines(Path.of("input/day-07/input.txt"))
+                .forEach((line) -> {
+                    Location l = parseLocation(line);
+                    locations.putIfAbsent(l.label, new ArrayList<>());
+                    locations.get(l.label).add(l);
+                });
+
+        int[] coords = findCoords("SHOVEL");
+        System.out.printf("--- Part One ---\n%d,%d\n", coords[0], coords[1]);
+
+        // findAliases();
+        // System.out.println(aliases.size());
+        // System.out.println(aliases.get("KC"));
+        // findDeltaDupes();
+        // System.out.println(aliases.size());
+        // System.out.println(aliases.get("KC"));
+        // findBetweenDupes();
+        // System.out.println(aliases.size());
+        // System.out.println(aliases.get("KC"));
+
+        invertDeltas();
+        findAllAliases();
+        System.out.println(aliases.size());
+        System.out.println(aliases.get("KC"));
+
+        coords = findCoords("KC");
+
+        // problem: we have some important intermediate locations that we can't locate
+        // H, for example
+        coords = findCoords("X");
+        // System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
+    }
+
+    // this is obviously valid
+    void invertDeltas() {
+        List<Location> ls = new ArrayList<>();
+        locations.values().forEach((l) -> ls.addAll(l));
+        ls.stream().forEach((l) -> {
+            // create the inverted delta
+            if (l instanceof DeltaLocation d) {
+                locations.putIfAbsent(d.referenceLabel, new ArrayList<>());
+                locations.get(d.referenceLabel).add(new DeltaLocation(d.referenceLabel, -d.deltaX, -d.deltaY, d.label));
+            }
+        });
+    }
+
+    // the ultimate prune method:
+    // just cross compare all locations and check if any alias condition is
+    // fulfilled
+    void findAllAliases() {
+        for (var e1 : locations.entrySet()) {
+            for (var e2 : locations.entrySet()) {
+                for (Location l1 : e1.getValue()) {
+                    for (Location l2 : e2.getValue()) {
+                        if (l1 == l2)
+                            continue;
+
+                        // check 1: locations are straight up the same
+                        if (!l1.label.equals(l2.label) && l1.equals(l2)) {
+                            addAliases(l1.label, l2.label);
+                        }
+
+                        // check 2: delta dupe
+                        if (l1 instanceof DeltaLocation d1 && l2 instanceof DeltaLocation d2) {
+                            if (d1.deltaX == d2.deltaX && d1.deltaY == d2.deltaY) {
+                                addAliases(d1.referenceLabel, d2.referenceLabel);
+                            }
+                        }
+
+                        // check 3: between dupe
+                        if (l1 instanceof BetweenLocation b1 && l2 instanceof BetweenLocation b2) {
+                            if (b1.label1.equals(b2.label1)) {
+                                addAliases(b1.label2, b2.label2);
+                            } else if (b1.label1.equals(b2.label2)) {
+                                addAliases(b1.label2, b2.label1);
+                            } else if (b1.label2.equals(b2.label1)) {
+                                addAliases(b1.label1, b2.label2);
+                            } else if (b1.label2.equals(b2.label2)) {
+                                addAliases(b1.label1, b2.label1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     int[] findCoords(String label) {
         return findCoords(label, new ArrayList<>(), false);
     }
@@ -99,12 +187,13 @@ class Main {
     int[] findCoords(String label, List<String> path, boolean aliased) {
         if (path.contains(label))
             return null;
-        else
-            path.add(label);
 
-        for (var location : locations.get(label)) {
+        List<String> newPath = new ArrayList<>(path);
+        path.add(label);
+
+        for (var location : locations.getOrDefault(label, List.of())) {
             try {
-                int[] coords = location.getCoords();
+                int[] coords = location.getCoords(path);
                 return coords;
             } catch (NullPointerException e) {
             }
@@ -143,49 +232,23 @@ class Main {
         return null;
     }
 
-    void main(String[] args) throws Exception {
-        Files.lines(Path.of("input/day-07/input.txt"))
-                .forEach((line) -> {
-                    Location l = parseLocation(line);
-                    locations.putIfAbsent(l.label, new ArrayList<>());
-                    locations.get(l.label).add(l);
-                });
-
-        int[] coords = findCoords("SHOVEL");
-        System.out.printf("--- Part One ---\n%d,%d\n", coords[0], coords[1]);
-
-        findAliases();
-        System.out.println(aliases);
-        coords = findCoords("KC");
-
-        // problem: we have some important intermediate locations that we can't locate
-        // H, for example
-        coords = findCoords("X");
-        System.out.printf("--- Part Two ---\n%d,%d\n", coords[0], coords[1]);
-    }
-
-    void findAliases() {
-        for (var e1 : locations.entrySet()) {
-            for (var e2 : locations.entrySet()) {
-                if (e1 == e2)
-                    continue;
-
-                for (Location l1 : e1.getValue()) {
-                    for (Location l2 : e2.getValue()) {
-                        // maybe i'm adding reflexive aliases here, but i don't care
-                        if (!l1.label.equals(l2.label) && l1.equals(l2)) {
-                            aliases.putIfAbsent(l1.label, new HashSet<>());
-                            aliases.putIfAbsent(l2.label, new HashSet<>());
-                            // add existing transitive aliases
-                            aliases.get(l1.label).addAll(aliases.getOrDefault(l2.label, Set.of()));
-                            aliases.get(l2.label).addAll(aliases.getOrDefault(l1.label, Set.of()));
-                            // add new aliases
-                            aliases.get(l1.label).add(l2.label);
-                            aliases.get(l2.label).add(l1.label);
-                        }
-                    }
-                }
-            }
-        }
+    // i don't care about adding reflexive aliases
+    void addAliases(String l1, String l2) {
+        aliases.putIfAbsent(l1, new HashSet<>());
+        aliases.putIfAbsent(l2, new HashSet<>());
+        // add new aliases
+        aliases.get(l1).add(l2);
+        aliases.get(l2).add(l1);
+        // update transitive aliases
+        List<String> existing1 = new ArrayList<>(aliases.get(l1));
+        List<String> existing2 = new ArrayList<>(aliases.get(l2));
+        existing1.forEach((l) -> {
+            aliases.get(l).add(l2);
+            aliases.get(l).addAll(existing2);
+        });
+        existing2.forEach((l) -> {
+            aliases.get(l).add(l1);
+            aliases.get(l).addAll(existing1);
+        });
     }
 }
