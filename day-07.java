@@ -91,6 +91,30 @@ class Main {
         }
     }
 
+    class ProjectionLocation extends Location {
+        String source, center;
+
+        ProjectionLocation(String label, String source, String center) {
+            super(label);
+            this.source = source;
+            this.center = center;
+        }
+
+        int[] getCoords(List<String> path) {
+            int[] coords1 = findCoords(center, path, false);
+            int[] coords2 = findCoords(source, path, false);
+            return new int[] { 2 * coords1[0] - coords2[0], 2 * coords1[1] - coords2[1] };
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof ProjectionLocation))
+                return false;
+            ProjectionLocation other = (ProjectionLocation) obj;
+            return source.equals(other.source) && center.equals(other.center);
+        }
+    }
+
     void main(String[] args) throws Exception {
         Files.lines(Path.of("input/day-07/input.txt"))
                 .forEach((line) -> {
@@ -113,11 +137,13 @@ class Main {
         // System.out.println(aliases.get("KC"));
 
         invertDeltas();
+        deriveProjections();
         findAllAliases();
         System.out.println(aliases.size());
-        System.out.println(aliases.get("KC"));
-
-        coords = findCoords("KC");
+        invertDeltas();
+        deriveProjections();
+        findAllAliases();
+        System.out.println(aliases.size());
 
         // problem: we have some important intermediate locations that we can't locate
         // H, for example
@@ -134,6 +160,21 @@ class Main {
             if (l instanceof DeltaLocation d) {
                 locations.putIfAbsent(d.referenceLabel, new ArrayList<>());
                 locations.get(d.referenceLabel).add(new DeltaLocation(d.referenceLabel, -d.deltaX, -d.deltaY, d.label));
+            }
+        });
+    }
+
+    // this is also valid
+    void deriveProjections() {
+        List<Location> ls = new ArrayList<>();
+        locations.values().forEach((l) -> ls.addAll(l));
+        ls.stream().forEach((l) -> {
+            // create the inverted delta
+            if (l instanceof BetweenLocation d) {
+                locations.putIfAbsent(d.label1, new ArrayList<>());
+                locations.get(d.label1).add(new ProjectionLocation(d.label1, d.label2, d.label));
+                locations.putIfAbsent(d.label2, new ArrayList<>());
+                locations.get(d.label2).add(new ProjectionLocation(d.label2, d.label1, d.label));
             }
         });
     }
@@ -187,8 +228,6 @@ class Main {
     int[] findCoords(String label, List<String> path, boolean aliased) {
         if (path.contains(label))
             return null;
-
-        List<String> newPath = new ArrayList<>(path);
         path.add(label);
 
         for (var location : locations.getOrDefault(label, List.of())) {
