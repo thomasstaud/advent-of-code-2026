@@ -15,6 +15,7 @@ class Main {
 
     abstract class Location {
         String label;
+        int[] coords;
 
         Location(String label) {
             this.label = label;
@@ -24,16 +25,13 @@ class Main {
     }
 
     class ConcreteLocation extends Location {
-        int x, y;
-
-        ConcreteLocation(String label, int x, int y) {
+        ConcreteLocation(String label, int[] coords) {
             super(label);
-            this.x = x;
-            this.y = y;
+            this.coords = coords;
         }
 
         int[] getCoords(List<String> path) {
-            return new int[] { x, y };
+            return coords;
         }
 
         @Override
@@ -41,7 +39,7 @@ class Main {
             if (!(obj instanceof ConcreteLocation))
                 return false;
             ConcreteLocation other = (ConcreteLocation) obj;
-            return x == other.x && y == other.y;
+            return coords[0] == other.coords[0] && coords[1] == other.coords[1];
         }
     }
 
@@ -57,8 +55,15 @@ class Main {
         }
 
         int[] getCoords(List<String> path) {
+            if (coords != null)
+                return coords;
+
             int[] referenceCoords = findCoords(referenceLabel, path, false);
-            return new int[] { referenceCoords[0] + deltaX, referenceCoords[1] + deltaY };
+            if (referenceCoords == null)
+                return null;
+
+            coords = new int[] { referenceCoords[0] + deltaX, referenceCoords[1] + deltaY };
+            return coords;
         }
 
         @Override
@@ -80,9 +85,16 @@ class Main {
         }
 
         int[] getCoords(List<String> path) {
+            if (coords != null)
+                return coords;
+
             int[] coords1 = findCoords(label1, path, false);
             int[] coords2 = findCoords(label2, path, false);
-            return new int[] { (coords1[0] + coords2[0]) / 2, (coords1[1] + coords2[1]) / 2 };
+            if (coords1 == null || coords2 == null)
+                return null;
+
+            coords = new int[] { (coords1[0] + coords2[0]) / 2, (coords1[1] + coords2[1]) / 2 };
+            return coords;
         }
 
         @Override
@@ -104,9 +116,16 @@ class Main {
         }
 
         int[] getCoords(List<String> path) {
+            if (coords != null)
+                return coords;
+
             int[] coords1 = findCoords(center, path, false);
             int[] coords2 = findCoords(source, path, false);
-            return new int[] { 2 * coords1[0] - coords2[0], 2 * coords1[1] - coords2[1] };
+            if (coords1 == null || coords2 == null)
+                return null;
+
+            coords = new int[] { 2 * coords1[0] - coords2[0], 2 * coords1[1] - coords2[1] };
+            return coords;
         }
 
         @Override
@@ -196,6 +215,8 @@ class Main {
                                             // any more nesting would awaken the balrog
                                             locations.get(p.center)
                                                     .add(new DeltaLocation(l.label, d1.deltaX, d1.deltaY, p.center));
+                                            locations.get(p.center)
+                                                    .add(new DeltaLocation(p.center, -d1.deltaX, -d1.deltaY, l.label));
                                         }
                                     }
                                 }
@@ -220,19 +241,6 @@ class Main {
                 locations.get(d.label2).add(new ProjectionLocation(d.label2, d.label1, d.label));
             }
         });
-    }
-
-    // if we missed any aliases, checking 'concretes' would be a good way to check
-    void findWeirdAliases() {
-        for (var e1 : concretes.entrySet()) {
-            for (var e2 : concretes.entrySet()) {
-                if (e1 == e2)
-                    continue;
-
-                if (e1.getValue()[0] == e2.getValue()[0] && e1.getValue()[1] == e2.getValue()[1])
-                    addAliases(e1.getKey(), e2.getKey());
-            }
-        }
     }
 
     // the ultimate prune method:
@@ -298,11 +306,9 @@ class Main {
         path.add(label);
 
         for (var location : locations.getOrDefault(label, List.of())) {
-            try {
-                int[] coords = location.getCoords(path);
+            int[] coords = location.getCoords(path);
+            if (coords != null)
                 return coords;
-            } catch (NullPointerException e) {
-            }
         }
 
         for (var alias : aliases.getOrDefault(label, Set.of())) {
@@ -324,7 +330,7 @@ class Main {
 
         if ("at".equals(words[2])) {
             var v = words[3].split(",");
-            return new ConcreteLocation(label, Integer.parseInt(v[0]), Integer.parseInt(v[1]));
+            return new ConcreteLocation(label, new int[] { Integer.parseInt(v[0]), Integer.parseInt(v[1]) });
         } else if ("from".equals(words[3])) {
             var v = words[2].split(",");
             return new DeltaLocation(label, Integer.parseInt(v[0]), Integer.parseInt(v[1]), words[4]);
