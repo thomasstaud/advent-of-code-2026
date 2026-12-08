@@ -14,6 +14,10 @@ uiua "day-04.ua"
 raku "day-05.raku"
 "`n`t[Day 6]`n"
 node "day-06.js"
+"`n`t[Day 7]`n"
+java "day-07.java"
+"`n`t[Day 8]`n"
+python "day-08.py"
 
 # second run: just measure total runtime
 Measure-Command {
@@ -23,4 +27,6 @@ Measure-Command {
     uiua "day-04.ua"
     raku "day-05.raku"
     node "day-06.js"
+    java "day-07.java"
+    python "day-08.py"
 }
