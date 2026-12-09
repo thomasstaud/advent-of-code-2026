@@ -1,9 +1,7 @@
-
-// 8554666614 too low
-// 8717989389 too high
-
 class Program
 {
+    static readonly string inputPath = "input/day-09/input.txt";
+
     static int size = 0;
     static char[,] grid = new char[0, 0];
     static int finalLoopLength;
@@ -28,57 +26,12 @@ class Program
 
     static void Main()
     {
-        Stack<ValueTuple<int, int>> stack = new();
-        int row = 0;
-        foreach (string line in File.ReadLines("input/day-09/input.txt"))
-        {
-            if (size == 0) size = line.Length;
-            if (grid.Length == 0) grid = new char[size, size];
-            int col = 0;
-            foreach (char c in line)
-            {
-                grid[row, col] = c;
-                stack.Push((row, col));
-                col++;
+        ParseGrid();
 
-                if (c == '#') finalLoopLength -= 1;
-            }
-            row++;
-        }
-
-        finalLoopLength += size * size;
-
-        while (stack.Count > 0)
-        {
-            (int y, int x) = stack.Pop();
-            if (grid[y, x] != '.') continue;
-
-            TrivialHandle(y, x);
-
-            if (grid[y, x] != '.') TryPushNeighbors(stack, y, x);
-        }
-
+        Process(TrivialHandle);
         Console.WriteLine($"--- Part One ---\n{GetValue()}");
 
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                if (grid[y, x] == '.') stack.Push((y, x));
-            }
-        }
-
-        while (stack.Count > 0)
-        {
-            (int y, int x) = stack.Pop();
-            if (grid[y, x] != '.') continue;
-
-            TrivialHandle(y, x);
-            if (grid[y, x] == '.') DualLoopHandle(y, x);
-
-            if (grid[y, x] != '.') TryPushNeighbors(stack, y, x);
-        }
-
+        Process(NonTrivialHandle);
         BruteForce();
         Console.WriteLine($"--- Part Two ---\n{GetValue()}");
     }
@@ -97,91 +50,89 @@ class Program
         return result;
     }
 
+    static void Process(Action<int, int> Handler)
+    {
+        Stack<ValueTuple<int, int>> stack = GetDamagedStack();
+        while (stack.Count > 0)
+        {
+            (int y, int x) = stack.Pop();
+            if (grid[y, x] != '.') continue;
+
+            Handler(y, x);
+
+            if (grid[y, x] != '.') TryPushNeighbors(stack, y, x);
+        }
+    }
+
+    // TODO: these handlers do nothing if there is no possible connection.
+    //  there could be a boolean return value with false meaning "shit's fucked"
+
     // check if we can immediately infer a tile
     static void TrivialHandle(int y, int x)
     {
-        (char n, char w, char s, char e) = GetNeighbors(y, x);
-
-        // ternary logic: connection...
-        //  ...known: 1, ...impossible: -1, unknown: 0
-        int up = n == '.' ? 0 : downConnectors.Contains(n) ? 1 : -1;
-        int left = w == '.' ? 0 : rightConnectors.Contains(w) ? 1 : -1;
-        int down = s == '.' ? 0 : upConnectors.Contains(s) ? 1 : -1;
-        int right = e == '.' ? 0 : leftConnectors.Contains(e) ? 1 : -1;
-
-        // if two directions are known, the current tile can be inferred
-        //  and the OTHER neighboring tiles pushed to the stack (if they're damaged)
-        if (up == 1 && left == 1 || down == -1 && right == -1)
-            grid[y, x] = 'J';
-        else if (up == 1 && down == 1 || left == -1 && right == -1)
-            grid[y, x] = '|';
-        else if (up == 1 && right == 1 || left == -1 && down == -1)
-            grid[y, x] = 'L';
-        else if (left == 1 && down == 1 || up == -1 && right == -1)
-            grid[y, x] = '7';
-        else if (left == 1 && right == 1 || up == -1 && down == -1)
-            grid[y, x] = '-';
-        else if (down == 1 && right == 1 || up == -1 && left == -1)
-            grid[y, x] = 'F';
+        List<char> possible = PossibleConnections(y, x);
+        if (possible.Count != 1) return;
+        grid[y, x] = possible[0];
     }
 
-    // every time there's a decision between two pieces, check if one of them would cause an invalid state
-    static void DualLoopHandle(int y, int x)
+    // every time there's a decision between two connections, check if one of them would cause an invalid state
+    static void NonTrivialHandle(int y, int x)
     {
-        (char n, char w, char s, char e) = GetNeighbors(y, x);
-
-        // ternary logic: connection...
-        //  ...known: 1, ...impossible: -1, unknown: 0
-        int up = n == '.' ? 0 : downConnectors.Contains(n) ? 1 : -1;
-        int left = w == '.' ? 0 : rightConnectors.Contains(w) ? 1 : -1;
-        int down = s == '.' ? 0 : upConnectors.Contains(s) ? 1 : -1;
-        int right = e == '.' ? 0 : leftConnectors.Contains(e) ? 1 : -1;
-
-        if (Math.Abs(up) + Math.Abs(left) + Math.Abs(down) + Math.Abs(right) != 2) return;
-
-        if (up == 1 && left == -1)
-            DualCheck(y, x, 'L', '|');
-        else if (up == 1 && down == -1)
-            DualCheck(y, x, 'L', 'J');
-        else if (up == 1 && right == -1)
-            DualCheck(y, x, 'J', '|');
-        else if (left == 1 && up == -1)
-            DualCheck(y, x, '7', '-');
-        else if (left == 1 && down == -1)
-            DualCheck(y, x, 'J', '-');
-        else if (left == 1 && right == -1)
-            DualCheck(y, x, '7', 'J');
-        else if (down == 1 && up == -1)
-            DualCheck(y, x, '7', 'F');
-        else if (down == 1 && left == -1)
-            DualCheck(y, x, 'F', '|');
-        else if (down == 1 && right == -1)
-            DualCheck(y, x, '7', '|');
-        else if (right == 1 && up == -1)
-            DualCheck(y, x, 'F', '-');
-        else if (right == 1 && left == -1)
-            DualCheck(y, x, 'L', 'F');
-        else if (right == 1 && down == -1)
-            DualCheck(y, x, 'L', '-');
-    }
-
-    // if c1 or c2 causes an invalid state, pick the other
-    static void DualCheck(int y, int x, char c1, char c2)
-    {
-        // try the first option
-        grid[y, x] = c1;
-        if (ForcesInvalidState(y, x))
+        List<char> possible = PossibleConnections(y, x);
+        if (possible.Count == 1)
         {
-            grid[y, x] = c2;
+            grid[y, x] = possible[0];
             return;
         }
-        grid[y, x] = c2;
+        if (possible.Count != 2) return;
+
+        // try the first option
+        grid[y, x] = possible[0];
         if (ForcesInvalidState(y, x))
         {
-            grid[y, x] = c1;
+            grid[y, x] = possible[1];
+            return;
+        }
+        grid[y, x] = possible[1];
+        if (ForcesInvalidState(y, x))
+        {
+            grid[y, x] = possible[0];
             return;
         }
         grid[y, x] = '.';
+    }
+
+    // find the first damaged tile, try all possibilities and recurse
+    static bool BruteForce()
+    {
+        char[,] snapshot = new char[size, size];
+        Array.Copy(grid, snapshot, size * size);
+
+        // step 1: collect all positions with damaged tiles
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                if (grid[y, x] != '.') continue;
+
+                // from this point, we simply solve
+                foreach (char c in PossibleConnections(y, x))
+                {
+                    grid[y, x] = c;
+                    Process(NonTrivialHandle);
+                    if (!IsInvalidState(y, x))
+                    {
+                        if (BruteForce()) return true;
+                    }
+                    Array.Copy(snapshot, grid, size * size);
+                }
+
+                grid[y, x] = '.';
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // this is kinda complex
@@ -240,6 +191,48 @@ class Program
         };
     }
 
+    static Stack<ValueTuple<int, int>> GetDamagedStack()
+    {
+        Stack<ValueTuple<int, int>> stack = new();
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                if (grid[y, x] == '.') stack.Push((y, x));
+            }
+        }
+        return stack;
+    }
+
+    static List<char> PossibleConnections(int y, int x)
+    {
+        (char n, char w, char s, char e) = GetNeighbors(y, x);
+
+        // ternary logic: connection is...
+        //  ...guaranteed: 1, ...impossible: -1, ...unknown: 0
+        //  ...possible: >=0, ...not guaranteed: <=0
+        int up = n == '.' ? 0 : downConnectors.Contains(n) ? 1 : -1;
+        int left = w == '.' ? 0 : rightConnectors.Contains(w) ? 1 : -1;
+        int down = s == '.' ? 0 : upConnectors.Contains(s) ? 1 : -1;
+        int right = e == '.' ? 0 : leftConnectors.Contains(e) ? 1 : -1;
+
+        List<char> result = [];
+        if (up >= 0 && left >= 0 && down <= 0 && right <= 0)
+            result.Add('J');
+        if (up >= 0 && left <= 0 && down >= 0 && right <= 0)
+            result.Add('|');
+        if (up >= 0 && left <= 0 && down <= 0 && right >= 0)
+            result.Add('L');
+        if (up <= 0 && left >= 0 && down >= 0 && right <= 0)
+            result.Add('7');
+        if (up <= 0 && left >= 0 && down <= 0 && right >= 0)
+            result.Add('-');
+        if (up <= 0 && left <= 0 && down >= 0 && right >= 0)
+            result.Add('F');
+
+        return result;
+    }
+
     static void TryPushNeighbors(Stack<ValueTuple<int, int>> stack, int y, int x)
     {
         TryPush(stack, y - 1, x);
@@ -270,6 +263,26 @@ class Program
         return y >= 0 && y < size && x >= 0 && x < size;
     }
 
+    static void ParseGrid()
+    {
+        int row = 0;
+        foreach (string line in File.ReadLines(inputPath))
+        {
+            if (size == 0) size = line.Length;
+            if (grid.Length == 0) grid = new char[size, size];
+            int col = 0;
+            foreach (char c in line)
+            {
+                grid[row, col] = c;
+                col++;
+
+                if (c == '#') finalLoopLength -= 1;
+            }
+            row++;
+        }
+        finalLoopLength += size * size;
+    }
+
     static void PrintGrid()
     {
         for (int y = 0; y < size; y++)
@@ -281,90 +294,5 @@ class Program
             }
             Console.WriteLine(line);
         }
-    }
-
-    // find the first damaged tile, try all possibilities and recurse
-    static bool BruteForce()
-    {
-        char[,] snapshot = new char[size, size];
-        Array.Copy(grid, snapshot, size * size);
-
-        // step 1: collect all positions with damaged tiles
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                if (grid[y, x] != '.') continue;
-
-                // from this point, we simply solve
-                foreach (char c in PossibleConnections(y, x))
-                {
-                    grid[y, x] = c;
-                    BruteForceHandle();
-                    if (!IsInvalidState(y, x))
-                    {
-                        if (BruteForce()) return true;
-                    }
-                    Array.Copy(snapshot, grid, size * size);
-                }
-
-                grid[y, x] = '.';
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    static void BruteForceHandle()
-    {
-        Stack<ValueTuple<int, int>> stack = new();
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                if (grid[y, x] == '.') stack.Push((y, x));
-            }
-        }
-
-        while (stack.Count > 0)
-        {
-            (int y, int x) = stack.Pop();
-            if (grid[y, x] != '.') continue;
-
-            TrivialHandle(y, x);
-            if (grid[y, x] == '.') DualLoopHandle(y, x);
-
-            if (grid[y, x] != '.') TryPushNeighbors(stack, y, x);
-        }
-    }
-
-    static List<char> PossibleConnections(int y, int x)
-    {
-        (char n, char w, char s, char e) = GetNeighbors(y, x);
-
-        // ternary logic: connection...
-        //  ...known: 1, ...impossible: -1, unknown: 0
-        int up = n == '.' ? 0 : downConnectors.Contains(n) ? 1 : -1;
-        int left = w == '.' ? 0 : rightConnectors.Contains(w) ? 1 : -1;
-        int down = s == '.' ? 0 : upConnectors.Contains(s) ? 1 : -1;
-        int right = e == '.' ? 0 : leftConnectors.Contains(e) ? 1 : -1;
-
-        List<char> result = [];
-        if (up != -1 && left != -1)
-            result.Add('J');
-        if (up != -1 && down != -1)
-            result.Add('|');
-        if (up != -1 && right != -1)
-            result.Add('L');
-        if (left != -1 && down != -1)
-            result.Add('7');
-        if (left != -1 && right != -1)
-            result.Add('-');
-        if (down != -1 && right != -1)
-            result.Add('F');
-
-        return result;
     }
 }

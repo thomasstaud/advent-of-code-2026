@@ -18,6 +18,8 @@ node "day-06.js"
 java "day-07.java"
 "`n`t[Day 8]`n"
 python "day-08.py"
+"`n`t[Day 9]`n"
+dotnet run "day-09.cs"
 
 # second run: just measure total runtime
 Measure-Command {
@@ -29,4 +31,5 @@ Measure-Command {
     node "day-06.js"
     java "day-07.java"
     python "day-08.py"
+    dotnet run "day-09.cs"
 }
