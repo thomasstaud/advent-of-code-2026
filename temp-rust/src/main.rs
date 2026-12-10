@@ -25,7 +25,12 @@ impl Group {
     fn min_instruction_count(&self) -> usize {
         self.starts
             .iter()
-            .map(|p: &Pos| self.shortest_dijkstra(*p).unwrap())
+            .enumerate()
+            .map(|(i, p): (usize, &Pos)| {
+                self.shortest_dijkstra(*p, *self.goals.get(i).unwrap())
+                    .unwrap()
+                    .0
+            })
             .sum()
     }
 
@@ -39,7 +44,14 @@ impl Group {
         instructions: usize,
         mut optimum: usize,
     ) -> usize {
-        if instructions + self.estimate_lower_bound(&robots) > optimum {
+        // TODO: only run dijkstra once and store the results, should be easy enough
+        let djikstra_results = robots.iter().enumerate().map(|(i, p): (usize, &Pos)| {
+            self.shortest_dijkstra(*p, *self.goals.get(i).unwrap())
+                .unwrap()
+        });
+        let lower_bound = djikstra_results.map(|(length, _)| length).max().unwrap();
+
+        if instructions + lower_bound >= optimum {
             return optimum;
         }
 
@@ -48,6 +60,8 @@ impl Group {
         }
 
         // only recurse if something actually happens
+        // TODO: sort these according to greedy pathfinding
+
         optimum = self
             .move_robots(&robots, 1, 0)
             .and_then(|r| Some(self.broadcast_bruteforce(r, instructions + 1, optimum)))
@@ -79,6 +93,8 @@ impl Group {
             if self.edges.contains_key(&pos) {
                 result.push(pos);
                 moved = true;
+            } else {
+                result.push((*y, *x));
             }
         }
 
@@ -90,30 +106,31 @@ impl Group {
     }
 
     fn valid_position(&self, robots: &Vec<Pos>) -> bool {
-        robots.iter().all(|p| self.edges.contains_key(p))
+        robots.iter().all(|p| self.goals.contains(p))
     }
 
-    // the longest direct path to the goal is a valid lower bound
-    fn estimate_lower_bound(&self, robots: &Vec<Pos>) -> usize {
-        robots
-            .iter()
-            .map(|p: &Pos| self.shortest_dijkstra(*p).unwrap())
-            .max()
-            .expect("shit is actually so fucked rn")
-    }
+    // returns the length of the shortest path to any node in goals AND the optimal next step
+    fn shortest_dijkstra(&self, start: Pos, goal: Pos) -> Option<(usize, Pos)> {
+        if start == goal {
+            return Some((0, (0, 0)));
+        }
 
-    // find the shortest path to any node in goals
-    fn shortest_dijkstra(&self, start: Pos) -> Option<usize> {
         let mut visited = HashSet::new();
         let mut queue = BinaryHeap::new();
-        queue.push(State {
-            cost: 0,
-            pos: start,
-        });
+        let mut costs: HashMap<&Pos, usize> = HashMap::new();
+
+        queue.push(State { cost: 0, pos: goal });
+        costs.insert(&goal, 0);
 
         while let Some(State { cost, pos }) = queue.pop() {
-            if self.goals.contains(&pos) {
-                return Some(cost);
+            if pos == start {
+                // find the first (= previous) step and return
+                for neighbor in self.edges.get(&pos).unwrap() {
+                    if *costs.get(neighbor).unwrap_or(&cost) < cost {
+                        return Some((cost, diff(pos, *neighbor)));
+                    }
+                }
+                panic!("dijkstra is broken.");
             }
 
             if visited.contains(&pos) {
@@ -126,10 +143,13 @@ impl Group {
                     continue;
                 }
 
-                queue.push(State {
-                    cost: cost + 1,
-                    pos: *neighbor,
-                });
+                if *costs.entry(neighbor).or_insert(cost + 1) > cost {
+                    costs.insert(neighbor, cost + 1);
+                    queue.push(State {
+                        cost: cost + 1,
+                        pos: *neighbor,
+                    });
+                }
             }
         }
 
@@ -179,6 +199,10 @@ impl Group {
         }
         self.edges.insert((y, x), new_edges);
     }
+}
+
+fn diff(from: Pos, to: Pos) -> Pos {
+    (to.0 - from.0, to.1 - from.1)
 }
 
 #[derive(Copy, Clone, Eq, PartialEq)]
