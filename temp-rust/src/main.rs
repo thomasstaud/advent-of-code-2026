@@ -3,7 +3,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::fs;
 
 fn main() {
-    let file = fs::read_to_string("../input/day-10/input.txt").unwrap();
+    let file = fs::read_to_string("../input/day-10/example.txt").unwrap();
     let groups: Vec<Group> = file.split("\r\n\r\n").map(Group::parse).collect();
 
     let part_one: usize = groups.iter().map(Group::min_instruction_count).product();
@@ -11,7 +11,8 @@ fn main() {
 
     let part_two: usize = groups
         .iter()
-        .map(Group::min_broadcast_count)
+        .zip([21, 16, 34].into_iter())
+        .map(|(g, n)| g.min_broadcast_count(n))
         .inspect(|c| println!("found optimal solution {c}"))
         .product();
     println!("--- Part Two ---\n{part_two}");
@@ -23,23 +24,16 @@ struct Group {
     starts: Vec<Pos>,
     goals: Vec<Pos>,
     edges: HashMap<Pos, Vec<Pos>>,
+    costs: HashMap<Pos, usize>,
 }
 
 impl Group {
     fn min_instruction_count(&self) -> usize {
-        self.starts
-            .iter()
-            .enumerate()
-            .map(|(i, p): (usize, &Pos)| {
-                self.shortest_dijkstra(*p, *self.goals.get(i).unwrap())
-                    .unwrap()
-                    .0
-            })
-            .sum()
+        self.starts.iter().map(|p| self.shortest_path_len(p)).sum()
     }
 
-    fn min_broadcast_count(&self) -> usize {
-        self.broadcast_bruteforce(self.starts.clone(), vec![], 0, std::usize::MAX)
+    fn min_broadcast_count(&self, upper_bound: usize) -> usize {
+        self.broadcast_bruteforce(self.starts.clone(), vec![], 0, upper_bound)
     }
 
     fn broadcast_bruteforce(
@@ -56,18 +50,7 @@ impl Group {
 
         // self.print_state(&robots, instructions, optimum);
 
-        // TODO: only run dijkstra once and store the results, should be easy enough
-        let djikstra_results = robots.iter().enumerate().map(|(i, p): (usize, &Pos)| {
-            self.shortest_dijkstra(*p, *self.goals.get(i).unwrap())
-                .unwrap()
-        });
-        let lower_bound = djikstra_results
-            .clone()
-            .map(|(length, _)| length)
-            .max()
-            .unwrap();
-
-        if instructions + lower_bound >= optimum {
+        if instructions + self.lower_bound(&robots) >= optimum {
             return optimum;
         }
 
@@ -77,8 +60,9 @@ impl Group {
         }
 
         // directions ordered depending on whether they are optimal for any robot in isolation
-        let step_priority: Vec<Pos> = djikstra_results
-            .map(|(_, step)| step)
+        let step_priority: Vec<Pos> = robots
+            .iter()
+            .map(|p| self.optimal_next_step(p))
             .chain([(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter())
             .collect();
         // deduplicate
@@ -89,7 +73,6 @@ impl Group {
             }
         }
 
-        // println!("{:?}", steps);
         for dir in steps {
             // only recurse if something actually happens
             optimum = self
@@ -126,34 +109,52 @@ impl Group {
         }
     }
 
+    fn lower_bound(&self, robots: &Vec<Pos>) -> usize {
+        robots
+            .iter()
+            .map(|p| self.shortest_path_len(p))
+            .max()
+            .unwrap()
+    }
+
     fn valid_position(&self, robots: &Vec<Pos>) -> bool {
         robots.iter().all(|p| self.goals.contains(p))
     }
 
-    // returns the length of the shortest path to any node in goals AND _one_ optimal next step
-    fn shortest_dijkstra(&self, start: Pos, goal: Pos) -> Option<(usize, Pos)> {
-        if start == goal {
-            return Some((0, (0, 0)));
+    fn shortest_path_len(&self, pos: &Pos) -> usize {
+        *self.costs.get(pos).unwrap()
+    }
+
+    // returns an optimal step (there may be others)
+    fn optimal_next_step(&self, pos: &Pos) -> Pos {
+        let cost = *self.costs.get(pos).unwrap();
+        if cost == 0 {
+            return (0, 0);
         }
 
+        for neighbor in self.edges.get(&pos).unwrap() {
+            if *self.costs.get(neighbor).unwrap() < cost {
+                return diff(pos, neighbor);
+            }
+        }
+
+        self.print_state(&vec![*pos], 0, 0);
+        panic!("pathfinding confusion");
+    }
+
+    fn compute_costs(&mut self) {
         let mut visited = HashSet::new();
         let mut queue = BinaryHeap::new();
-        let mut costs: HashMap<&Pos, usize> = HashMap::new();
 
-        queue.push(State { cost: 0, pos: goal });
-        costs.insert(&goal, 0);
+        for goal in &self.goals {
+            queue.push(State {
+                cost: 0,
+                pos: goal.clone(),
+            });
+            self.costs.insert(*goal, 0);
+        }
 
         while let Some(State { cost, pos }) = queue.pop() {
-            if pos == start {
-                // find the first (= previous) step and return
-                for neighbor in self.edges.get(&pos).unwrap() {
-                    if *costs.get(neighbor).unwrap_or(&cost) < cost {
-                        return Some((cost, diff(pos, *neighbor)));
-                    }
-                }
-                panic!("dijkstra is broken.");
-            }
-
             if visited.contains(&pos) {
                 continue;
             }
@@ -164,8 +165,8 @@ impl Group {
                     continue;
                 }
 
-                if *costs.entry(neighbor).or_insert(cost + 1) > cost {
-                    costs.insert(neighbor, cost + 1);
+                if *self.costs.entry(*neighbor).or_insert(cost + 1) > cost {
+                    self.costs.insert(*neighbor, cost + 1);
                     queue.push(State {
                         cost: cost + 1,
                         pos: *neighbor,
@@ -173,8 +174,6 @@ impl Group {
                 }
             }
         }
-
-        None
     }
 
     fn parse(string: &str) -> Self {
@@ -186,6 +185,7 @@ impl Group {
             starts,
             goals,
             edges,
+            costs: HashMap::new(),
         };
 
         string.lines().enumerate().for_each(|(y, line)| {
@@ -194,6 +194,7 @@ impl Group {
             })
         });
 
+        group.compute_costs();
         group
     }
 
@@ -242,7 +243,7 @@ impl Group {
     }
 }
 
-fn diff(from: Pos, to: Pos) -> Pos {
+fn diff(from: &Pos, to: &Pos) -> Pos {
     (to.0 - from.0, to.1 - from.1)
 }
 
