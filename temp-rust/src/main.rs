@@ -3,13 +3,17 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::fs;
 
 fn main() {
-    let file = fs::read_to_string("../input/day-10/example.txt").unwrap();
+    let file = fs::read_to_string("../input/day-10/input.txt").unwrap();
     let groups: Vec<Group> = file.split("\r\n\r\n").map(Group::parse).collect();
 
     let part_one: usize = groups.iter().map(Group::min_instruction_count).product();
     println!("--- Part One ---\n{part_one}");
 
-    let part_two: usize = groups.iter().map(Group::min_broadcast_count).product();
+    let part_two: usize = groups
+        .iter()
+        .map(Group::min_broadcast_count)
+        .inspect(|c| println!("found optimal solution {c}"))
+        .product();
     println!("--- Part Two ---\n{part_two}");
 }
 
@@ -35,49 +39,66 @@ impl Group {
     }
 
     fn min_broadcast_count(&self) -> usize {
-        self.broadcast_bruteforce(self.starts.clone(), 0, std::usize::MAX)
+        self.broadcast_bruteforce(self.starts.clone(), vec![], 0, std::usize::MAX)
     }
 
     fn broadcast_bruteforce(
         &self,
         robots: Vec<Pos>,
+        mut history: Vec<Vec<Pos>>,
         instructions: usize,
         mut optimum: usize,
     ) -> usize {
+        if history.contains(&robots) {
+            return optimum;
+        }
+        history.push(robots.clone());
+
+        // self.print_state(&robots, instructions, optimum);
+
         // TODO: only run dijkstra once and store the results, should be easy enough
         let djikstra_results = robots.iter().enumerate().map(|(i, p): (usize, &Pos)| {
             self.shortest_dijkstra(*p, *self.goals.get(i).unwrap())
                 .unwrap()
         });
-        let lower_bound = djikstra_results.map(|(length, _)| length).max().unwrap();
+        let lower_bound = djikstra_results
+            .clone()
+            .map(|(length, _)| length)
+            .max()
+            .unwrap();
 
         if instructions + lower_bound >= optimum {
             return optimum;
         }
 
         if self.valid_position(&robots) {
+            println!("found a solution in {instructions} steps");
             return instructions;
         }
 
-        // only recurse if something actually happens
-        // TODO: sort these according to greedy pathfinding
+        // directions ordered depending on whether they are optimal for any robot in isolation
+        let step_priority: Vec<Pos> = djikstra_results
+            .map(|(_, step)| step)
+            .chain([(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter())
+            .collect();
+        // deduplicate
+        let mut steps: Vec<Pos> = Vec::new();
+        for step in step_priority {
+            if !steps.contains(&step) && step != (0, 0) {
+                steps.push(step);
+            }
+        }
 
-        optimum = self
-            .move_robots(&robots, 1, 0)
-            .and_then(|r| Some(self.broadcast_bruteforce(r, instructions + 1, optimum)))
-            .unwrap_or(optimum);
-        optimum = self
-            .move_robots(&robots, 0, 1)
-            .and_then(|r| Some(self.broadcast_bruteforce(r, instructions + 1, optimum)))
-            .unwrap_or(optimum);
-        optimum = self
-            .move_robots(&robots, -1, 0)
-            .and_then(|r| Some(self.broadcast_bruteforce(r, instructions + 1, optimum)))
-            .unwrap_or(optimum);
-        optimum = self
-            .move_robots(&robots, 0, -1)
-            .and_then(|r| Some(self.broadcast_bruteforce(r, instructions + 1, optimum)))
-            .unwrap_or(optimum);
+        // println!("{:?}", steps);
+        for dir in steps {
+            // only recurse if something actually happens
+            optimum = self
+                .move_robots(&robots, dir.0, dir.1)
+                .and_then(|r| {
+                    Some(self.broadcast_bruteforce(r, history.clone(), instructions + 1, optimum))
+                })
+                .unwrap_or(optimum);
+        }
 
         optimum
     }
@@ -109,7 +130,7 @@ impl Group {
         robots.iter().all(|p| self.goals.contains(p))
     }
 
-    // returns the length of the shortest path to any node in goals AND the optimal next step
+    // returns the length of the shortest path to any node in goals AND _one_ optimal next step
     fn shortest_dijkstra(&self, start: Pos, goal: Pos) -> Option<(usize, Pos)> {
         if start == goal {
             return Some((0, (0, 0)));
@@ -198,6 +219,26 @@ impl Group {
             new_edges.push((y, x - 1));
         }
         self.edges.insert((y, x), new_edges);
+    }
+
+    fn print_state(&self, robots: &Vec<Pos>, instructions: usize, optimum: usize) {
+        let floor: Vec<&Pos> = self.edges.keys().collect();
+        println!("Recursion depth: {instructions} ({optimum})");
+        for y in 0..9 {
+            let mut line = String::new();
+            for x in 0..25 {
+                line.push(if robots.contains(&(y, x)) {
+                    '@'
+                } else if self.goals.contains(&(y, x)) {
+                    'S'
+                } else if floor.contains(&&(y, x)) {
+                    '.'
+                } else {
+                    '#'
+                });
+            }
+            println!("{line}");
+        }
     }
 }
 
