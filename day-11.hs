@@ -4,25 +4,14 @@ main = do
   print result
 
 interpret :: Int -> String -> Int
-interpret acc line =
-  let splitIf :: String -> String -> (String, String)
-      splitIf cmd xs@[_, _, _] = (cmd ++ xs, [])
-      splitIf cmd (' ' : 'i' : 'f' : ' ' : condition) = (cmd, condition)
-      splitIf cmd (x : xs) = splitIf (cmd ++ [x]) xs
-      (cmd, condition) = splitIf [] $ drop 6 line
-   in if evalCondition acc condition then interpretCmd acc cmd else acc
+interpret acc line = if evalCondition acc condition then interpretCmd acc cmd else acc
+  where
+    (cmd, condition) = span (/= "if") . drop 2 . words $ line
 
-evalCondition :: Int -> String -> Bool
+evalCondition :: Int -> [String] -> Bool
 evalCondition acc [] = True
-evalCondition acc condition = cmp acc value
-  where
-    cmp = case condition !! 4 of
-      '>' -> (>)
-      '<' -> (<)
-    value = (read . drop 6) condition
+evalCondition acc [_, _, ">", value] = acc > read value
+evalCondition acc [_, _, "<", value] = acc < read value
 
-interpretCmd acc cmd
-  | op == "+" = acc + read b
-  | op == "-" = read a - acc
-  where
-    [a, op, b] = words cmd
+interpretCmd acc [_, "+", arg] = acc + read arg
+interpretCmd acc [arg, "-", _] = read arg - acc
